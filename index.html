@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shofiqul Tutorial</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f2f5fb;--card:#fff;--ink:#151b2e;--brand:#3346c9;--soft:#e4e8fb;--line:#d9dfef}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1120;--card:#1a1f35;--ink:#e9ecfa;--soft:#262d52;--line:#2e3557;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1120;--card:#1a1f35;--ink:#e9ecfa;--soft:#262d52;--line:#2e3557;color-scheme:dark}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Hind Siliguri",sans-serif}
+header{background:var(--brand);color:#fff;padding:22px 20px;border-radius:0 0 28px 28px}
+h1{margin:0;font-size:28px}
+main{padding:12px 16px 110px;max-width:640px;margin:auto}
+main.in{animation:in .22s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){main.in{animation:none}}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:4px;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{flex:none;border:0;background:none;font-size:14px;border-radius:14px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:6px 0}
+.chips button{flex:none;border-radius:99px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:10px 16px;cursor:pointer;transition:transform .1s,background .2s}
+button:active{transform:scale(.96)}
+button[aria-pressed=true]{background:var(--soft);border-color:var(--brand);font-weight:600}
+.go{background:var(--brand);color:#fff;border:0;width:100%;margin-top:10px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:12px 0}
+a{color:inherit;font-weight:600}
+select,textarea,input{width:100%;font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px;margin:5px 0 12px}
+img{max-width:100%;border-radius:12px}audio{width:100%;margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>Shofiqul Tutorial</h1><div id="who">পড়ুন, আর আটকে গেলে স্যারকে প্রশ্ন করুন</div></header>
+<nav id="nav" hidden></nav>
+<main id="main">লোড হচ্ছে…</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db=supabase.createClient('https://yysmymapwmeohgqydvdc.supabase.co','sb_publishable_muON8u8wGqrUG1lq81MahQ_cgXe-1Og');
+const tabs=['বোর্ড বই','গাইড','শিট','সূত্র','স্যারের পরামর্শ','প্রশ্ন'],icons=['📘','📗','📄','🧮','💡','❓','👥'];
+let me,tab=0,cls=9,run=0;
+const el=(t,p={},...c)=>{const n=Object.assign(document.createElement(t),p);n.append(...c);return n};
+const bn=n=>n.toLocaleString('bn-BD');
+const ok=r=>{if(r.error){alert('সমস্যা হয়েছে: '+r.error.message);throw r.error}return r.data};
+const btn=(t,fn,c='go')=>{const b=el('button',{className:c,onclick:async()=>{b.disabled=true;try{await fn()}finally{b.disabled=false}}},t);return b};
+async function up(folder,f){
+  if(!f)return null;
+  const ext=(f.type.split('/')[1]||'bin').split(';')[0];
+  const path=folder+'/'+Date.now()+'.'+ext;
+  ok(await db.storage.from('files').upload(path,f,{contentType:f.type}));return path;
+}
+async function media(box,path,tag,label){
+  if(!path)return;
+  const slot=el('div');box.append(slot);
+  const {data}=await db.storage.from('files').createSignedUrl(path,3600);
+  if(!data)return;
+  const u=data.signedUrl;
+  slot.append(tag=='a'?el('a',{href:u,target:'_blank'},label):el(tag,{src:u,controls:true,alt:label}));
+}
+function recorder(){
+  let rec,blob=null;
+  const player=el('audio',{controls:true,hidden:true});
+  const set=b=>{blob=b;player.src=URL.createObjectURL(b);player.hidden=false};
+  const file=el('input',{type:'file',accept:'audio/*',hidden:true,onchange:()=>file.files[0]&&set(file.files[0])});
+  const b=el('button',{onclick:async()=>{
+    if(rec&&rec.state=='recording'){rec.stop();return}
+    try{
+      const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
+      rec=new MediaRecorder(st);rec.ondataavailable=e=>parts.push(e.data);
+      rec.onstop=()=>{st.getTracks().forEach(t=>t.stop());set(new Blob(parts,{type:rec.mimeType}));b.textContent='🎤 আবার রেকর্ড'};
+      rec.start();b.textContent='⏹ থামান';
+    }catch(e){file.hidden=false}
+  }},'🎤 ভয়েস রেকর্ড');
+  return {node:el('div',{},b,player,file),get:()=>blob,busy:()=>rec&&rec.state=='recording'};
+}
+function login(){
+  nav.hidden=true;
+  const name=el('input',{placeholder:'নাম (নতুন অ্যাকাউন্টের জন্য)'}),
+  c=el('select',{},...Array.from({length:12},(_,i)=>el('option',{value:i+1,selected:i==8},'শ্রেণি '+bn(i+1)))),
+  email=el('input',{type:'email',placeholder:'ইমেইল'}),pass=el('input',{type:'password',placeholder:'পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)'});
+  const cred=()=>({email:email.value.trim(),password:pass.value});
+  main.replaceChildren(email,pass,btn('লগইন',async()=>{ok(await db.auth.signInWithPassword(cred()));await start()}),
+    el('h3',{},'নতুন অ্যাকাউন্ট'),name,c,btn('অ্যাকাউন্ট খুলুন',async()=>{
+      if(!name.value.trim())return alert('নাম লিখুন');
+      ok(await db.auth.signUp({...cred(),options:{data:{name:name.value.trim(),cls:+c.value}}}));await start()}));
+}
+async function start(){
+  const {data:{session}}=await db.auth.getSession();
+  if(!session)return login();
+  me=ok(await db.from('profiles').select('*').eq('id',session.user.id).single());
+  cls=me.cls;who.textContent=me.name+(me.role=='teacher'?' (স্যার)':'');
+  who.append(' ',el('button',{onclick:async()=>{await db.auth.signOut();location.reload()}},'লগআউট'));
+  if(me.role!='teacher'&&!me.approved){main.replaceChildren(el('p',{},'স্যারের অনুমোদনের অপেক্ষায় আছে।'),btn('আবার দেখুন',start));return}
+  show();
+}
+async function show(){
+  const id=++run,boss=me.role=='teacher';nav.hidden=false;
+  nav.replaceChildren(...[...tabs,...(boss?['শিক্ষার্থী']:[])].map((t,i)=>{const b=el('button',{onclick:()=>{tab=i;show()}},el('div',{},icons[i]),t);b.setAttribute('aria-pressed',i==tab);return b}));
+  const box=el('div');main.replaceChildren();
+  if(boss&&tab<6)main.append(el('div',{className:'chips'},...Array.from({length:12},(_,i)=>{const b=el('button',{onclick:()=>{cls=i+1;show()}},'শ্রেণি '+bn(i+1));b.setAttribute('aria-pressed',i+1==cls);return b})));
+  main.append(el('h2',{},tabs[tab]||'শিক্ষার্থী'),box);
+  if(tab<5){
+    if(boss){
+      const title=el('input',{placeholder:'শিরোনাম'}),body=el('textarea',{placeholder:'বিবরণ'}),link=el('input',{placeholder:'লিংক (https://…)'}),f=el('input',{type:'file',accept:'application/pdf,image/*'});
+      box.append(title,body,link,f,btn('যোগ করুন',async()=>{
+        if(!title.value.trim())return alert('শিরোনাম লিখুন');
+        const file=await up('content/'+cls,f.files[0]);
+        ok(await db.from('content').insert({cls,tab,title:title.value,body:body.value,link:/^https?:\/\//.test(link.value)?link.value:null,file}));show()}));
+    }
+    const list=ok(await db.from('content').select('*').eq('cls',cls).eq('tab',tab).order('id',{ascending:false}));
+    if(id!=run)return;
+    if(!list.length)box.append(el('p',{},'এখনো কিছু যোগ হয়নি।'));
+    for(const x of list){
+      const d=el('div',{className:'item'},el('strong',{},x.title),el('div',{},x.body||''));box.append(d);
+      if(x.link)d.append(el('a',{href:x.link,target:'_blank',rel:'noopener'},'লিংক খুলুন'));
+      media(d,x.file,'a','ফাইল খুলুন');
+      if(boss)d.append(el('div',{},btn('মুছুন',async()=>{if(!confirm('মুছে ফেলবেন?'))return;if(x.file)await db.storage.from('files').remove([x.file]);ok(await db.from('content').delete().eq('id',x.id));show()},'')));
+    }
+  }else if(tab==5){
+    if(!boss){
+      const text=el('textarea',{placeholder:'প্রশ্ন লিখুন'}),pic=el('input',{type:'file',accept:'image/*'}),v=recorder();
+      box.append(text,'ছবি',pic,v.node,btn('প্রশ্ন পাঠান',async()=>{
+        if(v.busy())return alert('আগে রেকর্ড থামান');
+        if(!text.value.trim()&&!pic.files[0]&&!v.get())return alert('প্রশ্ন, ছবি বা ভয়েস দিন');
+        ok(await db.from('questions').insert({cls,body:text.value,pic:await up('q/'+me.id,pic.files[0]),voice:await up('q/'+me.id,v.get())}));show()}));
+    }
+    let q=db.from('questions').select('*, profiles(name)').order('id',{ascending:false});
+    if(boss)q=q.eq('cls',cls);
+    const list=ok(await q);
+    if(id!=run)return;
+    box.append(btn('🔄 নতুন প্রশ্ন/উত্তর দেখুন',show,''));
+    for(const x of list){
+      const d=el('div',{className:'item'},el('strong',{},x.profiles?.name||''),el('div',{},x.body||''));box.append(d);
+      media(d,x.pic,'img','প্রশ্নের ছবি');media(d,x.voice,'audio','প্রশ্নের ভয়েস');
+      if(x.ans||x.ans_voice)d.append(el('p',{},'উত্তর: '+(x.ans||'')));
+      media(d,x.ans_voice,'audio','উত্তরের ভয়েস');
+      if(boss){
+        const a=el('textarea',{value:x.ans||'',placeholder:'উত্তর লিখুন'}),v=recorder();
+        d.append(a,v.node,btn('উত্তর দিন',async()=>{
+          if(v.busy())return alert('আগে রেকর্ড থামান');
+          const voice=await up('a/'+x.student,v.get());
+          ok(await db.from('questions').update({ans:a.value,ans_voice:voice||x.ans_voice}).eq('id',x.id));show()}));
+      }
+    }
+  }else{
+    const list=ok(await db.from('profiles').select('*').eq('role','student').order('approved'));
+    if(id!=run)return;
+    for(const s of list)box.append(el('div',{className:'item'},el('strong',{},s.name||''),el('div',{},s.email+', শ্রেণি '+bn(s.cls)),
+      btn(s.approved?'অনুমোদন বাতিল':'অনুমোদন দিন',async()=>{ok(await db.from('profiles').update({approved:!s.approved}).eq('id',s.id));show()},'')));
+  }
+}
+start();
+</script>
+</body>
+</html>

@@ -28,7 +28,8 @@ button[aria-pressed=true]{background:var(--soft);border-color:var(--brand);font-
 .item{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:12px 0}
 a{color:inherit;font-weight:600}
 select,textarea,input{width:100%;font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px;margin:5px 0 12px}
-img{max-width:100%;border-radius:12px}audio{width:100%;margin-top:8px}
+nav[hidden]{display:none}img{max-width:100%;border-radius:12px}audio{width:100%;margin-top:8px}
+.row{display:flex;gap:10px;margin-top:10px}.row>*{flex:1}.mic{width:100%;margin-top:10px;background:#128c4b;color:#fff;border:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.row .mic{margin-top:0}.mic.on{background:#c62828}
 </style>
 </head>
 <body>
@@ -39,9 +40,12 @@ img{max-width:100%;border-radius:12px}audio{width:100%;margin-top:8px}
 <script>
 const db=supabase.createClient('https://yysmymapwmeohgqydvdc.supabase.co','sb_publishable_muON8u8wGqrUG1lq81MahQ_cgXe-1Og');
 const tabs=['বোর্ড বই','গাইড','শিট','সূত্র','স্যারের পরামর্শ','প্রশ্ন'],icons=['📘','📗','📄','🧮','💡','❓','👥'];
-let me,tab=0,cls=9,run=0;
+let me,tab=5,cls=9,run=0,done=false;
 const el=(t,p={},...c)=>{const n=Object.assign(document.createElement(t),p);n.append(...c);return n};
 const bn=n=>n.toLocaleString('bn-BD');
+const CLS=[[1,'১ম'],[2,'২য়'],[3,'৩য়'],[4,'৪র্থ'],[5,'৫ম'],[6,'৬ষ্ঠ'],[7,'৭ম'],[8,'৮ম'],[9,'৯ম-১০ম (SSC)'],[11,'একাদশ-দ্বাদশ (HSC)']];
+const norm=c=>c==10?9:c==12?11:c;
+const label=c=>(CLS.find(x=>x[0]==norm(c))||[0,c])[1];
 const ok=r=>{if(r.error){alert('সমস্যা হয়েছে: '+r.error.message);throw r.error}return r.data};
 const btn=(t,fn,c='go')=>{const b=el('button',{className:c,onclick:async()=>{b.disabled=true;try{await fn()}finally{b.disabled=false}}},t);return b};
 async function up(folder,f){
@@ -58,26 +62,34 @@ async function media(box,path,tag,label){
   const u=data.signedUrl;
   slot.append(tag=='a'?el('a',{href:u,target:'_blank'},label):el(tag,{src:u,controls:true,alt:label}));
 }
-function recorder(){
-  let rec,blob=null;
-  const player=el('audio',{controls:true,hidden:true});
-  const set=b=>{blob=b;player.src=URL.createObjectURL(b);player.hidden=false};
-  const file=el('input',{type:'file',accept:'audio/*',hidden:true,onchange:()=>file.files[0]&&set(file.files[0])});
-  const b=el('button',{onclick:async()=>{
-    if(rec&&rec.state=='recording'){rec.stop();return}
+function holdMic(send){
+  let held=false,busy=false,rec,t0;
+  const b=el('button',{className:'mic'},'🎤 চেপে ধরে বলুন');
+  const idle=t=>{b.classList.remove('on');b.textContent=t||'🎤 চেপে ধরে বলুন'};
+  const stop=cancel=>{held=false;if(rec&&rec.state=='recording'){rec.cancel=cancel;rec.stop()}};
+  b.onpointerdown=async e=>{
+    if(busy)return;held=true;b.setPointerCapture(e.pointerId);
     try{
-      const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
-      rec=new MediaRecorder(st);rec.ondataavailable=e=>parts.push(e.data);
-      rec.onstop=()=>{st.getTracks().forEach(t=>t.stop());set(new Blob(parts,{type:rec.mimeType}));b.textContent='🎤 আবার রেকর্ড'};
-      rec.start();b.textContent='⏹ থামান';
-    }catch(e){file.hidden=false}
-  }},'🎤 ভয়েস রেকর্ড');
-  return {node:el('div',{},b,player,file),get:()=>blob,busy:()=>rec&&rec.state=='recording'};
+      const st=await navigator.mediaDevices.getUserMedia({audio:true});
+      const end=()=>st.getTracks().forEach(t=>t.stop());
+      if(!held){end();return idle('আবার চেপে ধরুন')}
+      const parts=[];rec=new MediaRecorder(st);
+      rec.ondataavailable=ev=>parts.push(ev.data);
+      rec.onstop=async()=>{
+        end();if(rec.cancel||Date.now()-t0<700)return idle();
+        busy=true;idle('পাঠানো হচ্ছে…');
+        try{await send(new Blob(parts,{type:rec.mimeType}))}finally{busy=false;idle()}
+      };
+      t0=Date.now();rec.start();b.classList.add('on');b.textContent='🔴 রেকর্ড হচ্ছে, ছাড়লে যাবে';
+    }catch(err){idle();alert('মাইক্রোফোনের অনুমতি দিন')}
+  };
+  b.onpointerup=()=>stop(false);b.onpointercancel=()=>stop(true);b.oncontextmenu=e=>e.preventDefault();
+  return b;
 }
 function login(){
   nav.hidden=true;
   const name=el('input',{placeholder:'নাম (নতুন অ্যাকাউন্টের জন্য)'}),
-  c=el('select',{},...Array.from({length:12},(_,i)=>el('option',{value:i+1,selected:i==8},'শ্রেণি '+bn(i+1)))),
+  c=el('select',{},...CLS.map(([v,t])=>el('option',{value:v,selected:v==9},t))),
   email=el('input',{type:'email',placeholder:'ইমেইল'}),pass=el('input',{type:'password',placeholder:'পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)'});
   const cred=()=>({email:email.value.trim(),password:pass.value});
   main.replaceChildren(email,pass,btn('লগইন',async()=>{ok(await db.auth.signInWithPassword(cred()));await start()}),
@@ -89,17 +101,19 @@ async function start(){
   const {data:{session}}=await db.auth.getSession();
   if(!session)return login();
   me=ok(await db.from('profiles').select('*').eq('id',session.user.id).single());
-  cls=me.cls;who.textContent=me.name+(me.role=='teacher'?' (স্যার)':'');
+  cls=norm(me.cls);who.textContent=me.name+(me.role=='teacher'?' (স্যার)':'');
   who.append(' ',el('button',{onclick:async()=>{await db.auth.signOut();location.reload()}},'লগআউট'));
   if(me.role!='teacher'&&!me.approved){main.replaceChildren(el('p',{},'স্যারের অনুমোদনের অপেক্ষায় আছে।'),btn('আবার দেখুন',start));return}
   show();
 }
 async function show(){
   const id=++run,boss=me.role=='teacher';nav.hidden=false;
-  nav.replaceChildren(...[...tabs,...(boss?['শিক্ষার্থী']:[])].map((t,i)=>{const b=el('button',{onclick:()=>{tab=i;show()}},el('div',{},icons[i]),t);b.setAttribute('aria-pressed',i==tab);return b}));
+  const names=[...tabs,boss?'শিক্ষার্থী':'আমার উত্তর'],ic=[...icons.slice(0,5),boss?'📥':'❓',boss?'👥':'📥'];
+  names[5]=boss?'ইনবক্স':'প্রশ্ন করুন';
+  nav.replaceChildren(...(boss?[5,6,0,1,2,3,4]:[5,6,0,1,2,3,4]).map(i=>{const b=el('button',{onclick:()=>{tab=i;show()}},el('div',{},ic[i]),names[i]);b.setAttribute('aria-pressed',i==tab);return b}));
   const box=el('div');main.replaceChildren();
-  if(boss&&tab<6)main.append(el('div',{className:'chips'},...Array.from({length:12},(_,i)=>{const b=el('button',{onclick:()=>{cls=i+1;show()}},'শ্রেণি '+bn(i+1));b.setAttribute('aria-pressed',i+1==cls);return b})));
-  main.append(el('h2',{},tabs[tab]||'শিক্ষার্থী'),box);
+  if(boss&&tab<5)main.append(el('div',{className:'chips'},...CLS.map(([v,t])=>{const b=el('button',{onclick:()=>{cls=v;show()}},t);b.setAttribute('aria-pressed',v==cls);return b})));
+  main.append(el('h2',{},names[tab]),box);
   if(tab<5){
     if(boss){
       const title=el('input',{placeholder:'শিরোনাম'}),body=el('textarea',{placeholder:'বিবরণ'}),link=el('input',{placeholder:'লিংক (https://…)'}),f=el('input',{type:'file',accept:'application/pdf,image/*'});
@@ -117,36 +131,42 @@ async function show(){
       media(d,x.file,'a','ফাইল খুলুন');
       if(boss)d.append(el('div',{},btn('মুছুন',async()=>{if(!confirm('মুছে ফেলবেন?'))return;if(x.file)await db.storage.from('files').remove([x.file]);ok(await db.from('content').delete().eq('id',x.id));show()},'')));
     }
-  }else if(tab==5){
-    if(!boss){
-      const text=el('textarea',{placeholder:'প্রশ্ন লিখুন'}),pic=el('input',{type:'file',accept:'image/*'}),v=recorder();
-      box.append(text,'ছবি',pic,v.node,btn('প্রশ্ন পাঠান',async()=>{
-        if(v.busy())return alert('আগে রেকর্ড থামান');
-        if(!text.value.trim()&&!pic.files[0]&&!v.get())return alert('প্রশ্ন, ছবি বা ভয়েস দিন');
-        ok(await db.from('questions').insert({cls,body:text.value,pic:await up('q/'+me.id,pic.files[0]),voice:await up('q/'+me.id,v.get())}));show()}));
+  }else if(tab==5||!boss){
+    if(!boss&&tab==5){
+      const text=el('textarea',{placeholder:'প্রশ্ন লিখুন'});
+      const send=async(photo,voice)=>{
+        ok(await db.from('questions').insert({cls,body:text.value.trim(),pic:await up('q/'+me.id,photo),voice:await up('q/'+me.id,voice)}));tab=6;show()};
+      const pic=el('input',{type:'file',accept:'image/*',hidden:true,onchange:async()=>{if(pic.files[0])await send(pic.files[0],null)}});
+      box.append(text,btn('✉️ লেখা পাঠান',async()=>{if(!text.value.trim())return alert('প্রশ্ন লিখুন');await send(null,null)}),
+        el('div',{className:'row'},btn('📷 ছবি পাঠান',()=>pic.click(),''),holdMic(v=>send(null,v))),pic);
+      return;
     }
     let q=db.from('questions').select('*, profiles(name)').order('id',{ascending:false});
-    if(boss)q=q.eq('cls',cls);
-    const list=ok(await q);
+    let list=ok(await q);
     if(id!=run)return;
     box.append(btn('🔄 নতুন প্রশ্ন/উত্তর দেখুন',show,''));
+    if(boss){
+      const has=x=>!!(x.ans||x.ans_voice),left=list.filter(x=>!has(x)).length;
+      box.append(el('div',{className:'chips'},...[[false,'উত্তর বাকি ('+bn(left)+')'],[true,'উত্তর দেওয়া ('+bn(list.length-left)+')']].map(([v,t])=>{const b=el('button',{onclick:()=>{done=v;show()}},t);b.setAttribute('aria-pressed',v==done);return b})));
+      list=list.filter(x=>has(x)==done);
+    }
+    if(!list.length)box.append(el('p',{},'এখানে কোনো প্রশ্ন নেই।'));
     for(const x of list){
-      const d=el('div',{className:'item'},el('strong',{},x.profiles?.name||''),el('div',{},x.body||''));box.append(d);
+      const d=el('div',{className:'item'},el('strong',{},(x.profiles?.name||'')+', '+label(x.cls)),el('small',{},' '+new Date(x.created_at).toLocaleString('bn-BD')),el('div',{},x.body||''));box.append(d);
       media(d,x.pic,'img','প্রশ্নের ছবি');media(d,x.voice,'audio','প্রশ্নের ভয়েস');
       if(x.ans||x.ans_voice)d.append(el('p',{},'উত্তর: '+(x.ans||'')));
       media(d,x.ans_voice,'audio','উত্তরের ভয়েস');
       if(boss){
-        const a=el('textarea',{value:x.ans||'',placeholder:'উত্তর লিখুন'}),v=recorder();
-        d.append(a,v.node,btn('উত্তর দিন',async()=>{
-          if(v.busy())return alert('আগে রেকর্ড থামান');
-          const voice=await up('a/'+x.student,v.get());
-          ok(await db.from('questions').update({ans:a.value,ans_voice:voice||x.ans_voice}).eq('id',x.id));show()}));
+        const a=el('textarea',{value:x.ans||'',placeholder:'উত্তর লিখুন'});
+        const reply=async o=>{ok(await db.from('questions').update(o).eq('id',x.id));show()};
+        d.append(a,btn('✉️ লেখা উত্তর পাঠান',()=>reply({ans:a.value})),
+          holdMic(async v=>reply({ans:a.value,ans_voice:await up('a/'+x.student,v)})));
       }
     }
   }else{
     const list=ok(await db.from('profiles').select('*').eq('role','student').order('approved'));
     if(id!=run)return;
-    for(const s of list)box.append(el('div',{className:'item'},el('strong',{},s.name||''),el('div',{},s.email+', শ্রেণি '+bn(s.cls)),
+    for(const s of list)box.append(el('div',{className:'item'},el('strong',{},s.name||''),el('div',{},s.email+', '+label(s.cls)),
       btn(s.approved?'অনুমোদন বাতিল':'অনুমোদন দিন',async()=>{ok(await db.from('profiles').update({approved:!s.approved}).eq('id',s.id));show()},'')));
   }
 }
